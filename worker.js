@@ -61,7 +61,7 @@ export default {
 
       const params = new URLSearchParams();
       params.set("select", "scope,transaction_type,amount,category,description,transaction_date");
-      params.set("scope", "eq.business");
+      params.set("scope", "eq.usaha");
       params.append("transaction_date", `gte.${start}`);
       params.append("transaction_date", `lt.${end}`);
       params.set("order", "transaction_date.asc");
