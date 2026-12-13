@@ -1,4 +1,5 @@
-const APP_ORIGIN = "https://az-finance-app.jngtbm9hg7.workers.dev";
+
+const APP_ORIGIN = "https://az-finance-appv2.jngtbm9hg7.workers.dev";
 
 function reply(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -60,8 +61,15 @@ export default {
         .slice(0, 10);
 
       const params = new URLSearchParams();
-      params.set("select", "scope,transaction_type,amount,category,description,transaction_date");
-      params.set("scope", "eq.usaha");
+
+      params.set(
+        "select",
+        "scope,transaction_type,amount,category,description,transaction_date"
+      );
+
+      // Ambil transaksi usaha dan pribadi.
+      params.set("scope", "in.(usaha,pribadi)");
+
       params.append("transaction_date", `gte.${start}`);
       params.append("transaction_date", `lt.${end}`);
       params.set("order", "transaction_date.asc");
@@ -90,32 +98,56 @@ export default {
       let materials = 0;
       let operations = 0;
       let wages = 0;
+      let personal = 0;
+      let transactionCount = 0;
 
       for (const row of rows) {
         const amount = Number(row.amount || 0);
+        const scope = String(row.scope || "").toLowerCase();
         const type = String(row.transaction_type || "").toLowerCase();
         const category = String(row.category || "").toLowerCase();
 
-        if (type === "income" || type === "pemasukan") {
-          if (!category.includes("pengembalian kasbon")) {
-            income += amount;
-          }
+        const isIncome =
+          type === "income" || type === "pemasukan";
+
+        const isExpense =
+          type === "expense" || type === "pengeluaran";
+
+        if (category.includes("pengembalian kasbon")) {
+          continue;
         }
 
-        if (type === "expense" || type === "pengeluaran") {
-          if (category.includes("pengembalian kasbon")) continue;
+        // Pemasukan hanya dari usaha/proyek.
+        if (isIncome && scope === "usaha") {
+          income += amount;
+          transactionCount++;
+        }
 
+        // Pengeluaran usaha dan pribadi digabung.
+        if (isExpense && (scope === "usaha" || scope === "pribadi")) {
           expenses += amount;
+          transactionCount++;
 
-          if (category.includes("bahan") || category.includes("material")) {
+          // Pengeluaran pribadi punya kategori sendiri.
+          if (scope === "pribadi") {
+            personal += amount;
+          } else if (
+            category.includes("bahan") ||
+            category.includes("material")
+          ) {
             materials += amount;
-          } else if (category.includes("gaji") || category.includes("upah")) {
+          } else if (
+            category.includes("gaji") ||
+            category.includes("upah")
+          ) {
             wages += amount;
           } else {
             operations += amount;
           }
         }
       }
+
+      const remaining = income - expenses;
 
       return reply({
         period,
@@ -124,8 +156,10 @@ export default {
         materials,
         operations,
         wages,
-        net_profit: income - expenses,
-        transaction_count: rows.length
+        personal,
+        remaining,
+        net_profit: remaining,
+        transaction_count: transactionCount
       });
 
     } catch (error) {
